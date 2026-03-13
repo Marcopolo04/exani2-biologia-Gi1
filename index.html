@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Completo Biología EXANI-II</title>
+    <style>
+        :root { --primary: #2c3e50; --secondary: #3498db; --success: #27ae60; --danger: #e74c3c; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
+        .container { max-width: 700px; background: white; padding: 40px; border-radius: 12px; margin: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        h1, h2 { color: var(--primary); text-align: center; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { width: 100%; background: var(--secondary); color: white; border: none; padding: 15px; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; transition: background 0.3s; }
+        button:hover { background: #2980b9; }
+        .opcion { display: block; margin: 12px 0; padding: 15px; border: 2px solid #eee; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+        .opcion:hover { border-color: var(--secondary); background: #f7fbff; }
+        .feedback { margin-top: 20px; padding: 15px; border-radius: 8px; font-weight: 600; text-align: center; }
+        .correcto { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .incorrecto { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .progreso { font-size: 14px; color: #666; margin-bottom: 20px; text-align: right; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="registro">
+    <h1>Simulador de Biología</h1>
+    <p style="text-align: center; color: #666;">Ingresa tus datos para comenzar el examen</p>
+    <input type="text" id="nombre" placeholder="Nombre completo" required>
+    <input type="email" id="correo" placeholder="Correo electrónico" required>
+    <button onclick="iniciarExamen()">Iniciar Simulador</button>
+</div>
+
+<div class="container hidden" id="examen">
+    <div class="progreso" id="num-pregunta"></div>
+    <div id="pregunta-cont">
+        <h3 id="pregunta-txt"></h3>
+        <div id="opciones"></div>
+        <div id="feedback" class="feedback hidden"></div>
+        <br>
+        <button id="btn-siguiente" class="hidden" onclick="siguientePregunta()">Siguiente Pregunta</button>
+    </div>
+</div>
+
+<div class="container hidden" id="resultado">
+    <h2>Examen Finalizado</h2>
+    <div id="grafico-resultado" style="text-align:center; font-size: 48px; margin: 20px 0;"></div>
+    <p id="puntaje-txt" style="text-align:center; font-size: 20px;"></p>
+    <p style="text-align: center; color: #666;">Tus resultados se han registrado exitosamente en la plataforma docente.</p>
+    <button onclick="location.reload()">Reiniciar</button>
+</div>
+
+<script>
+    // --- CONFIGURACIÓN ---
+    const scriptURL = 'TU_URL_DE_GOOGLE_APPS_SCRIPT_AQUI'; 
+
+    // --- BANCO DE PREGUNTAS (Extraídas del documento) ---
+    const preguntas = [
+        // Biología 01
+        { q: "¿Qué cantidad de cromosomas tienen las células diploides?", o: ["46 cromosomas o 2n", "23 cromosomas o n", "48 cromosomas o n"], a: 0, f: "Las células diploides contienen el juego completo de cromosomas (2n)." },
+        { q: "¿Qué función NO se realiza en el núcleo?", o: ["Replicación", "Respiración", "División celular"], a: 1, f: "La respiración celular se lleva a cabo en las mitocondrias, no en el núcleo." },
+        { q: "¿Qué proceso biológico es útil para la industria?", o: ["Fosforilación", "Mutación", "Fermentación"], a: 2, f: "La fermentación es clave para producir alimentos, pan y bebidas alcohólicas." },
+        { q: "¿Cuál es uno de los productos que se obtiene en la fotosíntesis?", o: ["Almidón", "Albúmina", "Formol"], a: 0, f: "La fotosíntesis produce glucosa, que se almacena como almidón." },
+        { q: "¿De dónde proviene el Oxígeno en la fase luminosa?", o: ["Del CO2", "Del H2O", "Del ATP"], a: 1, f: "El oxígeno se libera a partir de la fotólisis de la molécula de agua." },
+        { q: "¿Qué estructura diferencia a la célula vegetal de la animal?", o: ["Membrana celular", "Lisosoma", "Pared celular de celulosa"], a: 2, f: "Las células vegetales poseen una pared rígida de celulosa." },
+        { q: "¿Cómo se llama la relación donde ambos organismos se benefician?", o: ["Mutualismo", "Comensalismo", "Parasitismo"], a: 0, f: "En el mutualismo, la relación es de beneficio mutuo (+/+)." },
+        { q: "Característica de la reproducción sexual:", o: ["Requiere un solo progenitor", "Fusión de células haploides especializadas", "Se realiza solo en bacterias"], a: 1, f: "Requiere la unión de gametos (óvulo y espermatozoide)." },
+        { q: "¿Cómo se llama la pérdida de un fragmento de cromosoma?", o: ["Duplicación", "Deleción", "Inversión"], a: 1, f: "La deleción es la eliminación de un segmento de ADN." },
+        { q: "¿Cuál es el postulado principal de Darwin-Wallace?", o: ["Selección natural", "Herencia de caracteres adquiridos", "Genética de poblaciones"], a: 0, f: "La selección natural es el mecanismo de la evolución." },
+        { q: "Un organismo endémico se caracteriza por:", o: ["Estar en todo el mundo", "Estar en muchas regiones", "Estar en un lugar específico del mundo"], a: 2, f: "El endemismo se refiere a especies limitadas a una geografía específica." },
+        { q: "¿Quién propuso la herencia de caracteres adquiridos?", o: ["Lamarck", "Mendel", "Darwin"], a: 0, f: "Lamarck creía que los cambios por el uso se heredaban." },
+        { q: "Estructura donde se acomodan los cromosomas en la división:", o: ["Huso acromático", "Microfilamentos", "Citoesqueleto"], a: 0, f: "El huso acromático guía a los cromosomas durante la mitosis." },
+        { q: "¿Cuál es el resultado neto de la glucólisis?", o: ["2 ATP, 2 ácidos pirúvicos y NADH", "ADP y NADH", "Solo agua"], a: 0, f: "La glucólisis produce una ganancia neta de 2 ATP." },
+        { q: "¿Cuál es el orden correcto de las fases de la mitosis?", o: ["Anafase, Telofase, Metafase", "Profase, Metafase, Anafase, Telofase", "Metafase, Profase, Anafase"], a: 1, f: "El orden es: Profase, Metafase, Anafase y Telofase (PRO-MET-ANA-TEL)." },
+        { q: "Las moléculas biológicas que terminan en 'asa' son:", o: ["Carbohidratos", "Ácidos", "Enzimas"], a: 2, f: "Ejemplos: Amilasa, polimerasa, lipasa." },
+        { q: "¿Qué células tienen cromosomas no encapsulados?", o: ["Procariontes", "Eucariontes", "Vegetales"], a: 0, f: "Las procariontes no tienen núcleo definido." },
+        { q: "Una comunidad está constituida por:", o: ["Una sola población", "Varias poblaciones diferentes", "Individuos de la misma especie"], a: 1, f: "La comunidad biológica incluye todas las poblaciones de un área." },
+        { q: "¿Qué se fija en la fase oscura de la fotosíntesis?", o: ["Oxígeno", "Carbono", "Agua"], a: 1, f: "Se utiliza el CO2 para fijar Carbono y formar azúcares." },
+        // Biología 02
+        { q: "¿Qué tipo de proceso es la glucólisis?", o: ["Aerobio", "Anaerobio", "Aéreo"], a: 1, f: "Ocurre en ausencia de oxígeno en el citoplasma." },
+        { q: "¿Cuántos ATP se producen en el ciclo de Krebs y cadena de electrones?", o: ["34", "36", "40"], a: 1, f: "El rendimiento teórico total es de 36 ATP por molécula de glucosa." },
+        { q: "¿Cuál corresponde a un genotipo híbrido?", o: ["BB", "Bb", "AA"], a: 1, f: "Un híbrido o heterocigoto tiene alelos diferentes (Bb)." },
+        { q: "¿Qué tipo de célula tiene una bacteria?", o: ["Procarionte", "Eucarionte", "Animal"], a: 0, f: "Todas las bacterias son organismos procariontes." },
+        { q: "¿Cómo se llama la relación entre seres vivos y no vivos?", o: ["Nicho", "Hábitat", "Ecosistema"], a: 2, f: "El ecosistema es el conjunto de factores bióticos y abióticos." },
+        { q: "¿A qué reino pertenece una bacteria?", o: ["Protista", "Monera", "Fungi"], a: 1, f: "Las bacterias pertenecen al reino Monera." },
+        { q: "¿Cómo son las enzimas?", o: ["Generales", "Específicas y reguladoras", "Inespecíficas"], a: 1, f: "Cada enzima actúa sobre un sustrato específico." },
+        { q: "¿Cuáles son las bases púricas del ADN?", o: ["Adenina y Guanina", "Timina y Citosina", "Uracilo"], a: 0, f: "A y G son purinas; T, C y U son pirimidinas." },
+        { q: "Las células haploides tienen:", o: ["46 cromosomas", "23 cromosomas o n", "48 cromosomas"], a: 1, f: "Los gametos son células haploides (n)." },
+        { q: "Si un organismo tiene dos alelos iguales es:", o: ["Heterocigoto", "Cigoto", "Homocigoto"], a: 2, f: "Homocigoto significa alelos idénticos para un carácter." },
+        { q: "¿Cuál es una enfermedad ligada a cromosomas sexuales?", o: ["Paperas", "Hemofilia", "Trisomía"], a: 1, f: "La hemofilia es una enfermedad recesiva ligada al cromosoma X." },
+        { q: "Ejemplo de una enzima:", o: ["Glucosa", "Amilasa", "Fructosa"], a: 1, f: "La amilasa degrada el almidón." },
+        { q: "¿Qué células poseen cloroplastos?", o: ["Animales", "Procariotas", "Vegetales"], a: 2, f: "Solo las plantas y algas realizan fotosíntesis en cloroplastos." },
+        { q: "Es una enfermedad hereditaria:", o: ["Varicela", "Fenilcetonuria", "Anginas"], a: 1, f: "La fenilcetonuria es un error genético del metabolismo." },
+        { q: "¿Cuál es la unidad de la herencia?", o: ["Genoma", "Genotipo", "Gen"], a: 2, f: "El gen es el fragmento de ADN que codifica un carácter." },
+        { q: "¿Qué relación tienen dos especies con el mismo nicho?", o: ["Competencia", "Simbiosis", "Mutualismo"], a: 0, f: "Si comparten el mismo recurso en el mismo lugar, compiten." },
+        { q: "Ciencia que clasifica a los organismos:", o: ["Fisiología", "Taxonomía", "Histología"], a: 1, f: "La taxonomía ordena a los seres vivos por parentesco." },
+        { q: "Conformación genética interna de un organismo:", o: ["Fenotipo", "Genotipo", "Genética"], a: 1, f: "El genotipo es el conjunto de genes (no siempre visibles)." },
+        // Biología 03
+        { q: "¿Mediante qué proceso se desintegra la glucosa?", o: ["Fermentación", "Hidrólisis", "Glucólisis"], a: 2, f: "La glucólisis es la ruta inicial de degradación de glucosa." },
+        { q: "¿Cómo son las células obtenidas de la mitosis?", o: ["Haploides", "Diploides", "Biploides"], a: 1, f: "La mitosis produce células idénticas a la madre (2n)." },
+        { q: "La regeneración de la cola de lagartija ocurre por:", o: ["Mitosis", "Meiosis", "Sexual"], a: 0, f: "La mitosis permite el crecimiento y reparación de tejidos." },
+        { q: "¿Qué favorecen las mutaciones?", o: ["La extinción", "La evolución", "Nada"], a: 1, f: "Las mutaciones aportan la variabilidad necesaria para evolucionar." },
+        { q: "Productos de la fermentación alcohólica:", o: ["Alcohol etílico, ATP y CO2", "Solo alcohol", "Ácido láctico"], a: 0, f: "Las levaduras producen etanol y dióxido de carbono." },
+        { q: "Factor independiente de la densidad en poblaciones:", o: ["Luz y temperatura", "Alimento", "Depredación"], a: 0, f: "El clima afecta a la población sin importar cuántos individuos haya." },
+        { q: "Ejemplo de un lípido:", o: ["Colágeno", "Colesterol", "Hemoglobina"], a: 1, f: "El colesterol es un lípido esteroide esencial." },
+        { q: "Característica principal del ADN:", o: ["Cadena simple", "Dos cadenas antiparalelas", "Bases de Uracilo"], a: 1, f: "Es una doble hélice con direcciones opuestas." },
+        { q: "¿Cuál de estas células es haploide?", o: ["Somática", "Adipocito", "Óvulo"], a: 2, f: "Solo los gametos (óvulo/esperma) son haploides." },
+        { q: "Proteínas que funcionan como reserva de energía:", o: ["Albúmina y caseína", "Hemoglobina", "Actina"], a: 0, f: "Se encuentran en el huevo y la leche para nutrir al embrión." },
+        { q: "Enzima que interviene en la replicación del ADN:", o: ["ARN polimerasa", "ADN polimerasa", "Amilasa"], a: 1, f: "La ADN polimerasa sintetiza la nueva cadena de ADN." }
+    ];
+
+    let pActual = 0;
+    let aciertos = 0;
+    let usuario = {};
+
+    function iniciarExamen() {
+        usuario.nombre = document.getElementById('nombre').value;
+        usuario.correo = document.getElementById('correo').value;
+        if(!usuario.nombre || !usuario.correo) return alert("Por favor, llena tus datos.");
+        
+        document.getElementById('registro').classList.add('hidden');
+        document.getElementById('examen').classList.remove('hidden');
+        mostrarPregunta();
+    }
+
+    function mostrarPregunta() {
+        const p = preguntas[pActual];
+        document.getElementById('num-pregunta').innerText = `Pregunta ${pActual + 1} de ${preguntas.length}`;
+        document.getElementById('pregunta-txt').innerText = p.q;
+        const opts = document.getElementById('opciones');
+        opts.innerHTML = '';
+        p.o.forEach((opt, i) => {
+            const div = document.createElement('div');
+            div.className = 'opcion';
+            div.innerText = opt;
+            div.onclick = () => validar(i);
+            opts.appendChild(div);
+        });
+        document.getElementById('feedback').classList.add('hidden');
+        document.getElementById('btn-siguiente').classList.add('hidden');
+    }
+
+    function validar(idx) {
+        const p = preguntas[pActual];
+        const f = document.getElementById('feedback');
+        f.classList.remove('hidden');
+        
+        const ops = document.getElementsByClassName('opcion');
+        for(let o of ops) o.style.pointerEvents = 'none';
+
+        if(idx === p.a) {
+            aciertos++;
+            f.innerText = "¡CORRECTO! " + p.f;
+            f.className = "feedback correcto";
+            ops[idx].style.borderColor = "var(--success)";
+            ops[idx].style.background = "#e6fffa";
+        } else {
+            f.innerText = "INCORRECTO. " + p.f;
+            f.className = "feedback incorrecto";
+            ops[idx].style.borderColor = "var(--danger)";
+            ops[idx].style.background = "#fff5f5";
+            ops[p.a].style.border = "2px solid var(--success)";
+        }
+        document.getElementById('btn-siguiente').classList.remove('hidden');
+    }
+
+    function siguientePregunta() {
+        pActual++;
+        if(pActual < preguntas.length) {
+            mostrarPregunta();
+        } else {
+            finalizar();
+        }
+    }
+
+    function finalizar() {
+        document.getElementById('examen').classList.add('hidden');
+        document.getElementById('resultado').classList.remove('hidden');
+        
+        const porc = (aciertos / preguntas.length) * 100;
+        document.getElementById('grafico-resultado').innerText = porc >= 70 ? "🎉" : "📚";
+        document.getElementById('puntaje-txt').innerText = `${usuario.nombre}, lograste ${aciertos} aciertos de ${preguntas.length} (${porc.toFixed(1)}%)`;
+        
+        // Envío a Google Sheets
+        fetch(scriptURL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify({
+                nombre: usuario.nombre,
+                correo: usuario.correo,
+                aciertos: aciertos
+            })
+        });
+    }
+</script>
+</body>
+</html>
